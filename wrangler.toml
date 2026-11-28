@@ -19,8 +19,10 @@ OPENROUTER_MODEL = "openrouter/free"
 [ai]
 binding = "AI"
 
+# 本账号 5 分钟 tick 由 cron-center 打 GET /api/internal/cron。空数组会在部署时清掉本 Worker 上的旧 cron。
+# 自托管仍可用 wrangler.example.jsonc 里的 triggers.crons。
 [triggers]
-crons = ["*/5 * * * *"]
+crons = []
 
 [[kv_namespaces]]
 binding = "APP_KV"

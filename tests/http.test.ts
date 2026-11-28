@@ -130,6 +130,53 @@ describe("handleRequest", () => {
     expect(response.headers.get("Content-Type")).toBe("image/png");
   });
 
+  it("rejects internal cron without cron-center credentials", async () => {
+    const response = await handleRequest(new Request("https://pulse.xuxuclassmate.com/api/internal/cron"), env);
+
+    expect(response.status).toBe(401);
+  });
+
+  it("does not treat API_TOKEN as cron-center credentials", async () => {
+    const response = await handleRequest(new Request("https://pulse.xuxuclassmate.com/api/internal/cron", {
+      headers: { Authorization: "Bearer test-token" },
+    }), env);
+
+    expect(response.status).toBe(401);
+  });
+
+  it("accepts cron-center user-agent and waitUntil the tick", async () => {
+    const waitUntil = vi.fn();
+    const ctx = { waitUntil } as unknown as ExecutionContext;
+
+    const response = await handleRequest(
+      new Request("https://pulse.xuxuclassmate.com/api/internal/cron", {
+        headers: { "user-agent": "cron-center" },
+      }),
+      env,
+      ctx,
+    );
+
+    expect(response.status).toBe(202);
+    await expect(response.json()).resolves.toMatchObject({ ok: true, accepted: true });
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts x-cron-secret when CRON_SECRET is configured", async () => {
+    const waitUntil = vi.fn();
+    const ctx = { waitUntil } as unknown as ExecutionContext;
+
+    const response = await handleRequest(
+      new Request("https://pulse.xuxuclassmate.com/api/internal/cron", {
+        headers: { "x-cron-secret": "pulse-cron" },
+      }),
+      { ...env, CRON_SECRET: "pulse-cron" },
+      ctx,
+    );
+
+    expect(response.status).toBe(202);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects unauthenticated message requests", async () => {
     const response = await handleRequest(new Request("https://worker.example/v1/messages", {
       method: "POST",

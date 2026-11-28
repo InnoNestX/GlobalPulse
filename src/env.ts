@@ -6,6 +6,10 @@ export interface Env {
   CF_VERSION_METADATA?: WorkerVersionMetadata;
   ADMIN_PASSWORD?: string;
   API_TOKEN?: string;
+  /** cron-center HMAC 根密钥（与 data 边共用 INTERNAL_ROOT_SECRET）。 */
+  INTERNAL_ROOT_SECRET?: string;
+  /** 未配 HMAC 时的静态 cron 头，与 cron-center CRON_SECRET 对齐。 */
+  CRON_SECRET?: string;
   DEFAULT_TARGETS?: string;
   CORS_ORIGIN?: string;
   GLOBALPULSE_COMMIT_SHA?: string;

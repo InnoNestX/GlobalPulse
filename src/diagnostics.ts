@@ -77,7 +77,7 @@ export async function createDiagnosticsPayload(env: Env, now = new Date()): Prom
       id: "cron",
       ok: true,
       label: "Cron trigger",
-      detail: "Worker expects */5 * * * * (configured in wrangler.jsonc triggers.crons)",
+      detail: "Tick via GET /api/internal/cron (cron-center) or optional wrangler triggers.crons",
     },
   ];
 
