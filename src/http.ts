@@ -19,6 +19,8 @@ import { getLatestContinuityDelta, getPulseSnapshot } from "./continuity";
 import { createDefaultAutopilotSettings, runAutopilotRadar } from "./autopilot";
 import { listResearchRuns } from "./research/persistence/query";
 import { bootstrapTelegramBot, handleTelegramWebhook, verifyTelegramCommands } from "./telegram";
+import { authorizeCron } from "./cron-auth";
+import { runPulseCronTick } from "./cron-tick";
 
 const jsonHeaders = {
   "Content-Type": "application/json; charset=utf-8",
@@ -58,6 +60,20 @@ export async function handleRequest(request: Request, env: Env, ctx?: ExecutionC
 
     if (isGetLike && url.pathname === "/health") {
       return json(createHealthPayload(env), env);
+    }
+
+    // cron-center 每 5 分钟 GET 这里；必须在 API_TOKEN 校验之前，且不接受对外 token。
+    if (request.method === "GET" && url.pathname === "/api/internal/cron") {
+      if (!(await authorizeCron(request, env))) {
+        throw new HttpError(401, "Unauthorized");
+      }
+      const now = new Date();
+      if (ctx?.waitUntil) {
+        ctx.waitUntil(runPulseCronTick(env, now));
+      } else {
+        await runPulseCronTick(env, now);
+      }
+      return json({ ok: true, accepted: true }, env, 202);
     }
 
     if (request.method === "POST" && url.pathname === "/api/telegram/webhook") {
