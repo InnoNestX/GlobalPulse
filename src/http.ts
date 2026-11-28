@@ -64,7 +64,11 @@ export async function handleRequest(request: Request, env: Env, ctx?: ExecutionC
 
     // cron-center 每 5 分钟 GET 这里；必须在 API_TOKEN 校验之前，且不接受对外 token。
     if (request.method === "GET" && url.pathname === "/api/internal/cron") {
-      if (!(await authorizeCron(request, env))) {
+      const auth = await authorizeCron(request, env);
+      if (auth === "no-secret") {
+        throw new HttpError(503, "cron signing secret is not configured");
+      }
+      if (auth !== "ok") {
         throw new HttpError(401, "Unauthorized");
       }
       const now = new Date();
