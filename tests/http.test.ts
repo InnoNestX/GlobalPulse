@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { saveSettings, type PulseSchedule } from "../src/config";
 import type { Env } from "../src/env";
+import { signPulseCronHeaders } from "../src/cron-auth";
 import { handleRequest } from "../src/http";
 import { telegramProvider } from "../src/providers/telegram";
 import { buildScheduleReport } from "../src/report";
@@ -130,50 +131,52 @@ describe("handleRequest", () => {
     expect(response.headers.get("Content-Type")).toBe("image/png");
   });
 
-  it("rejects internal cron without cron-center credentials", async () => {
+  it("rejects internal cron without HMAC signature", async () => {
+    const response = await handleRequest(
+      new Request("https://pulse.xuxuclassmate.com/api/internal/cron"),
+      { ...env, INTERNAL_ROOT_SECRET: "pulse-root" },
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("does not treat API_TOKEN or user-agent as cron credentials", async () => {
+    const response = await handleRequest(new Request("https://pulse.xuxuclassmate.com/api/internal/cron", {
+      headers: { Authorization: "Bearer test-token", "user-agent": "cron-center" },
+    }), { ...env, INTERNAL_ROOT_SECRET: "pulse-root" });
+
+    expect(response.status).toBe(401);
+  });
+
+  it("rejects an expired HMAC timestamp", async () => {
+    const signed = await signPulseCronHeaders("pulse-root", "/api/internal/cron", Date.now() - 180_000);
+    const response = await handleRequest(
+      new Request("https://pulse.xuxuclassmate.com/api/internal/cron", { headers: signed }),
+      { ...env, INTERNAL_ROOT_SECRET: "pulse-root" },
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 503 when the signing secret is not configured", async () => {
     const response = await handleRequest(new Request("https://pulse.xuxuclassmate.com/api/internal/cron"), env);
 
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(503);
   });
 
-  it("does not treat API_TOKEN as cron-center credentials", async () => {
-    const response = await handleRequest(new Request("https://pulse.xuxuclassmate.com/api/internal/cron", {
-      headers: { Authorization: "Bearer test-token" },
-    }), env);
-
-    expect(response.status).toBe(401);
-  });
-
-  it("accepts cron-center user-agent and waitUntil the tick", async () => {
+  it("accepts a fresh HMAC signature and waitUntil the tick", async () => {
     const waitUntil = vi.fn();
     const ctx = { waitUntil } as unknown as ExecutionContext;
+    const signed = await signPulseCronHeaders("pulse-root", "/api/internal/cron");
 
     const response = await handleRequest(
-      new Request("https://pulse.xuxuclassmate.com/api/internal/cron", {
-        headers: { "user-agent": "cron-center" },
-      }),
-      env,
+      new Request("https://pulse.xuxuclassmate.com/api/internal/cron", { headers: signed }),
+      { ...env, INTERNAL_ROOT_SECRET: "pulse-root" },
       ctx,
     );
 
     expect(response.status).toBe(202);
     await expect(response.json()).resolves.toMatchObject({ ok: true, accepted: true });
-    expect(waitUntil).toHaveBeenCalledTimes(1);
-  });
-
-  it("accepts x-cron-secret when CRON_SECRET is configured", async () => {
-    const waitUntil = vi.fn();
-    const ctx = { waitUntil } as unknown as ExecutionContext;
-
-    const response = await handleRequest(
-      new Request("https://pulse.xuxuclassmate.com/api/internal/cron", {
-        headers: { "x-cron-secret": "pulse-cron" },
-      }),
-      { ...env, CRON_SECRET: "pulse-cron" },
-      ctx,
-    );
-
-    expect(response.status).toBe(202);
     expect(waitUntil).toHaveBeenCalledTimes(1);
   });
 

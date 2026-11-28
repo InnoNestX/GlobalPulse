@@ -18,41 +18,66 @@ function timingSafeEqualStr(a: string, b: string): boolean {
   return m === 0;
 }
 
-const PULSE_EDGE = {
+export const PULSE_EDGE = {
   edgeId: "cron->pulse",
   prefix: "X-Pulse",
+  kid: "cron-pulse-v1",
   windowMs: 120_000,
 };
 
+export type CronAuth = "ok" | "no-secret" | "denied";
+
+/** 测试与本地 scheduled 调试用：按与 cron-center 相同的规则给请求加签。 */
+export async function signPulseCronHeaders(
+  secret: string,
+  pathname: string,
+  at = Date.now(),
+): Promise<Record<string, string>> {
+  const ts = String(at);
+  const nonce = crypto.randomUUID();
+  const canonical = `${ts}\n${nonce}\nGET\n${pathname}`;
+  const subKey = await hmacHex(secret, `${PULSE_EDGE.edgeId}:v1`);
+  const sig = await hmacHex(subKey, canonical);
+  return {
+    [`${PULSE_EDGE.prefix}-Ts`]: ts,
+    [`${PULSE_EDGE.prefix}-Nonce`]: nonce,
+    [`${PULSE_EDGE.prefix}-Sig`]: sig,
+    [`${PULSE_EDGE.prefix}-Kid`]: PULSE_EDGE.kid,
+  };
+}
+
 /**
- * 校验 cron-center 打过来的内部 tick。优先 HMAC，其次静态 CRON_SECRET，最后 UA 兜底。
- * 不接受 API_TOKEN：那是对外 API 的凭证，不能当 cron 入口。
+ * 只认 HMAC：Ts / Nonce / Sig / Kid，时间窗 120 秒。
+ * 不接受 API_TOKEN、UA、静态 CRON_SECRET。
  */
-export async function authorizeCron(request: Request, env: Env): Promise<boolean> {
+export async function authorizeCron(request: Request, env: Env): Promise<CronAuth> {
   const root = (env.INTERNAL_ROOT_SECRET || "").trim();
-  if (root && request.headers.get("X-Pulse-Sig")) {
-    const h = (name: string) => request.headers.get(`${PULSE_EDGE.prefix}-${name}`) || "";
-    const ts = h("Ts");
-    const nonce = h("Nonce");
-    const sig = h("Sig");
-    if (ts && nonce && sig) {
-      const tsNum = Number(ts);
-      if (Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= PULSE_EDGE.windowMs) {
-        const url = new URL(request.url);
-        const canonical = `${ts}\n${nonce}\n${request.method.toUpperCase()}\n${url.pathname}`;
-        const subKey = await hmacHex(root, `${PULSE_EDGE.edgeId}:v1`);
-        const expected = await hmacHex(subKey, canonical);
-        if (timingSafeEqualStr(sig, expected)) return true;
-      }
-    }
+  if (!root) return "no-secret";
+
+  const h = (name: string) => request.headers.get(`${PULSE_EDGE.prefix}-${name}`) || "";
+  const ts = h("Ts");
+  const nonce = h("Nonce");
+  const sig = h("Sig");
+  const kid = h("Kid");
+  if (!ts || !nonce || !sig) return "denied";
+  if (!timingSafeEqualStr(kid, PULSE_EDGE.kid)) return "denied";
+
+  const tsNum = Number(ts);
+  if (!Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > PULSE_EDGE.windowMs) return "denied";
+
+  const url = new URL(request.url);
+  const canonical = `${ts}\n${nonce}\n${request.method.toUpperCase()}\n${url.pathname}`;
+  const subKey = await hmacHex(root, `${PULSE_EDGE.edgeId}:v1`);
+  const expected = await hmacHex(subKey, canonical);
+  if (!timingSafeEqualStr(sig, expected)) return "denied";
+
+  // 窗口内防重放：能写 KV 就写；写失败不挡 tick。
+  if (env.APP_KV && nonce) {
+    const key = `sig:nonce:${PULSE_EDGE.edgeId}:${nonce}`;
+    const existed = await env.APP_KV.get(key);
+    if (existed) return "denied";
+    await env.APP_KV.put(key, "1", { expirationTtl: Math.ceil(PULSE_EDGE.windowMs / 1000) + 5 });
   }
 
-  const secret = (env.CRON_SECRET || "").trim();
-  if (secret) {
-    const bearer = request.headers.get("authorization") || "";
-    const header = request.headers.get("x-cron-secret") || "";
-    return timingSafeEqualStr(bearer, `Bearer ${secret}`) || timingSafeEqualStr(header, secret);
-  }
-
-  return (request.headers.get("user-agent") || "") === "cron-center";
+  return "ok";
 }
