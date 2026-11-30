@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { getStoredJson, putStoredJson } from "./state-store";
 
 export const marketCalendars = ["everyday", "a_share", "us_stock", "crypto"] as const;
 export const tradingDaySources = ["weekday", "external"] as const;
@@ -104,7 +105,7 @@ export function readTradingDaySource(value: unknown, fallback: TradingDaySource)
 }
 
 async function readCachedTradingDay(env: Env, calendar: MarketCalendar, date: string): Promise<boolean | undefined> {
-  const cacheEntry = await env.APP_KV?.get<CalendarCacheEntry>(getCacheKey(calendar, date), "json");
+  const cacheEntry = await getStoredJson<CalendarCacheEntry>(env, getCacheKey(calendar, date));
 
   if (!cacheEntry || cacheEntry.date !== date || typeof cacheEntry.isTradingDay !== "boolean") {
     return undefined;
@@ -114,11 +115,11 @@ async function readCachedTradingDay(env: Env, calendar: MarketCalendar, date: st
 }
 
 async function writeCachedTradingDay(env: Env, calendar: MarketCalendar, date: string, isOpen: boolean): Promise<void> {
-  await env.APP_KV?.put(getCacheKey(calendar, date), JSON.stringify({
+  await putStoredJson(env, getCacheKey(calendar, date), {
     date,
     isTradingDay: isOpen,
     checkedAt: new Date().toISOString(),
-  } satisfies CalendarCacheEntry), { expirationTtl: 60 * 60 * 24 * 14 });
+  } satisfies CalendarCacheEntry, 60 * 60 * 24 * 14);
 }
 
 function getCacheKey(calendar: MarketCalendar, date: string): string {

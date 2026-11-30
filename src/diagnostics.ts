@@ -56,10 +56,10 @@ export async function createDiagnosticsPayload(env: Env, now = new Date()): Prom
 
   const bindings: BindingCheck[] = [
     {
-      id: "kv",
-      ok: Boolean(env.APP_KV),
-      label: "APP_KV",
-      detail: env.APP_KV ? "Bound" : "missing — create with wrangler kv namespace create APP_KV",
+      id: "state",
+      ok: Boolean(env.APP_STATE_DO),
+      label: "APP_STATE_DO",
+      detail: env.APP_STATE_DO ? "Bound" : "missing — the state Durable Object is not bound",
     },
     {
       id: "d1",
@@ -97,7 +97,7 @@ export async function createDiagnosticsPayload(env: Env, now = new Date()): Prom
   ];
 
   const checklist = [
-    { id: "bindings_kv", ok: Boolean(env.APP_KV), label: "KV bound" },
+    { id: "bindings_state", ok: Boolean(env.APP_STATE_DO), label: "State Durable Object bound" },
     { id: "secrets", ok: Boolean(env.ADMIN_PASSWORD?.trim() && env.API_TOKEN?.trim()), label: "Admin + API secrets set" },
     { id: "provider", ok: hasProvider, label: "At least one push provider configured" },
     { id: "schedule", ok: hasSchedule, label: "At least one enabled schedule" },

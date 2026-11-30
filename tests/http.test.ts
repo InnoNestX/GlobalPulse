@@ -33,6 +33,49 @@ function createMemoryKV(): KVNamespace {
   } as unknown as KVNamespace;
 }
 
+function createMemoryStateDO(): DurableObjectNamespace {
+  const store = new Map<string, { value: string; expiresAt?: number }>();
+  const live = (k: string) => {
+    const rec = store.get(k);
+    if (!rec) return undefined;
+    if (typeof rec.expiresAt === "number" && rec.expiresAt <= Date.now()) {
+      store.delete(k);
+      return undefined;
+    }
+    return rec;
+  };
+  const stub = {
+    async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+      const url = new URL(typeof input === "string" ? input : input.toString());
+      const body = init && init.body ? JSON.parse(init.body as string) : {};
+      const reply = (o: unknown, status = 200) =>
+        new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
+      const key = typeof body.key === "string" ? body.key : "";
+      const ttlMs = typeof body.ttlSeconds === "number" && body.ttlSeconds > 0 ? Math.floor(body.ttlSeconds) * 1000 : 0;
+      if (url.pathname === "/get") {
+        const rec = live(key);
+        return reply({ value: rec ? rec.value : null });
+      }
+      if (url.pathname === "/put") {
+        store.set(key, { value: String(body.value), ...(ttlMs ? { expiresAt: Date.now() + ttlMs } : {}) });
+        return reply({ ok: true });
+      }
+      if (url.pathname === "/claim") {
+        const existing = live(key);
+        if (existing) return reply({ claimed: false, value: existing.value });
+        store.set(key, { value: String(body.value), ...(ttlMs ? { expiresAt: Date.now() + ttlMs } : {}) });
+        return reply({ claimed: true, value: String(body.value) });
+      }
+      if (url.pathname === "/delete") {
+        store.delete(key);
+        return reply({ ok: true });
+      }
+      return reply({ error: "Not found" }, 404);
+    },
+  };
+  return { getByName: () => stub } as unknown as DurableObjectNamespace;
+}
+
 function createBatchOnlyD1(): D1Database {
   return {
     prepare(sql: string) {
@@ -475,7 +518,7 @@ describe("handleRequest", () => {
     const appEnv: Env = {
       ...env,
       ADMIN_PASSWORD: "admin-pass",
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
 
     const login = await handleRequest(new Request("https://worker.example/api/admin/login", {
@@ -534,7 +577,7 @@ describe("handleRequest", () => {
     const appEnv: Env = {
       ...env,
       ADMIN_PASSWORD: "admin-pass",
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
 
     const response = await handleRequest(new Request("https://worker.example/api/admin/settings", {
@@ -581,7 +624,7 @@ describe("handleRequest", () => {
     const appEnv: Env = {
       API_TOKEN: "test-token",
       DEFAULT_TARGETS: "telegram",
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     vi.stubGlobal("fetch", fetchMock);
     await saveSettings(appEnv, {
@@ -623,7 +666,7 @@ describe("handleRequest", () => {
     const appEnv: Env = {
       ...env,
       ADMIN_PASSWORD: "admin-pass",
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     const fetchMock = vi.fn(async () => {
       throw new Error("network disabled in test");
@@ -681,7 +724,7 @@ describe("handleRequest", () => {
     const appEnv: Env = {
       ...env,
       ADMIN_PASSWORD: "admin-pass",
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     const rss = (items: Array<{ title: string; link: string; source: string }>) => new Response([
       "<rss><channel>",
@@ -789,7 +832,7 @@ describe("handleRequest", () => {
     const appEnv: Env = {
       ...env,
       ADMIN_PASSWORD: "admin-pass",
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
       NEWSAPI_API_KEY: "newsapi-key",
     };
     const rss = (items: Array<{ title: string; link: string; source: string; description?: string }>) => new Response([
@@ -1018,7 +1061,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
       NEWSAPI_API_KEY: "newsapi-key",
     };
     const schedule: PulseSchedule = {
@@ -1198,7 +1241,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     const schedule: PulseSchedule = {
       id: "daily-hot-balanced",
@@ -1356,7 +1399,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     vi.stubGlobal("fetch", fetchMock);
     await saveSettings(appEnv, {
@@ -1469,7 +1512,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
       NEWSAPI_API_KEY: "newsapi-key",
     };
     vi.stubGlobal("fetch", fetchMock);
@@ -1599,7 +1642,7 @@ describe("handleRequest", () => {
     }));
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
       AI: { run: aiRun } as unknown as Ai,
     };
     const schedule: PulseSchedule = {
@@ -1715,7 +1758,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
       GEMINI_API_KEY: "gemini-key",
     };
     const schedule: PulseSchedule = {
@@ -1834,7 +1877,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     vi.stubGlobal("fetch", fetchMock);
     await saveSettings(appEnv, {
@@ -1954,7 +1997,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
       RESEARCH_DB: createBatchOnlyD1(),
       FRED_API_KEY: "fred-key",
     };
@@ -2075,7 +2118,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
       NEWSAPI_API_KEY: "newsapi-key",
     };
     const schedule: PulseSchedule = {
@@ -2208,7 +2251,7 @@ describe("handleRequest", () => {
     });
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     const schedule: PulseSchedule = {
       id: "daily-hot-quality",
@@ -2320,7 +2363,7 @@ describe("handleRequest", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ code: 0, msg: "ok" }), { status: 200 }));
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     vi.stubGlobal("fetch", fetchMock);
     await saveSettings(appEnv, {
@@ -2362,7 +2405,7 @@ describe("handleRequest", () => {
     }), { status: 200 }));
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     vi.stubGlobal("fetch", fetchMock);
     await saveSettings(appEnv, {
@@ -2403,7 +2446,7 @@ describe("handleRequest", () => {
     ]), { status: 200 }));
     const appEnv: Env = {
       ...env,
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
     };
     vi.stubGlobal("fetch", fetchMock);
     await saveSettings(appEnv, {
@@ -2446,7 +2489,7 @@ describe("handleRequest", () => {
       ...env,
       ADMIN_PASSWORD: "admin-pass",
       API_TOKEN: "test-token",
-      APP_KV: createMemoryKV(),
+      APP_STATE_DO: createMemoryStateDO(),
       TELEGRAM_BOT_TOKEN: "bot-token",
       TELEGRAM_CHAT_ID: "12345",
     };

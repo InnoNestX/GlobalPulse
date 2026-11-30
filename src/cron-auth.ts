@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { claimStoredText } from "./state-store";
 
 const enc = new TextEncoder();
 
@@ -71,12 +72,11 @@ export async function authorizeCron(request: Request, env: Env): Promise<CronAut
   const expected = await hmacHex(subKey, canonical);
   if (!timingSafeEqualStr(sig, expected)) return "denied";
 
-  // 窗口内防重放：能写 KV 就写；写失败不挡 tick。
-  if (env.APP_KV && nonce) {
+  // 窗口内防重放：用 Durable Object 原子 claim；claim 不到（已存在）即重放。没有持久存储时 claim 返回 true，不挡 tick。
+  if (nonce) {
     const key = `sig:nonce:${PULSE_EDGE.edgeId}:${nonce}`;
-    const existed = await env.APP_KV.get(key);
-    if (existed) return "denied";
-    await env.APP_KV.put(key, "1", { expirationTtl: Math.ceil(PULSE_EDGE.windowMs / 1000) + 5 });
+    const claimed = await claimStoredText(env, key, "1", Math.ceil(PULSE_EDGE.windowMs / 1000) + 5);
+    if (!claimed) return "denied";
   }
 
   return "ok";

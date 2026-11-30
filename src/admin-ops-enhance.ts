@@ -215,14 +215,14 @@ const newLoadLogs = `    async function loadLogs() {
 
     function checklistLabel(item) {
       const zh = {
-        bindings_kv: "绑定 APP_KV",
+        bindings_state: "依赖 APP_STATE_DO",
         secrets: "设置 ADMIN_PASSWORD + API_TOKEN",
         provider: "配置至少一个推送渠道",
         schedule: "启用至少一个定时任务",
         preview: "可预览 / 试发"
       };
       const en = {
-        bindings_kv: "Bind APP_KV",
+        bindings_state: "State Durable Object bound",
         secrets: "Set ADMIN_PASSWORD + API_TOKEN",
         provider: "Configure at least one provider",
         schedule: "Enable at least one schedule",

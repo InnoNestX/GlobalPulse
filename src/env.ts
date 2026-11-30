@@ -1,5 +1,4 @@
 export interface Env {
-  APP_KV?: KVNamespace;
   APP_STATE_DO?: DurableObjectNamespace;
   RESEARCH_DB?: D1Database;
   AI?: Ai;
