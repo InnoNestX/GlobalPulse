@@ -325,14 +325,6 @@ export async function claimRunMarker(
   return claimStoredText(env, getRunMarkerKey(scheduleId, localDate, localTime), value, 60 * 60 * 36);
 }
 
-export function requireKV(env: Env): KVNamespace {
-  if (!env.APP_KV) {
-    throw new Error("APP_KV KV namespace is not configured");
-  }
-
-  return env.APP_KV;
-}
-
 export function normalizeSettings(value: unknown): AppSettings {
   const defaults = createDefaultSettings();
 

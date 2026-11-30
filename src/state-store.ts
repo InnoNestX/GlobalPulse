@@ -1,72 +1,32 @@
 import type { Env } from "./env";
 
 const APP_STATE_OBJECT_NAME = "globalpulse-state";
-const SETTINGS_KEY = "settings:v1";
+
+// 状态只存 Durable Object（APP_STATE_DO）。曾经的 APP_KV 只是 DO 的冗余镜像，
+// 账号 KV 超额后去掉，DO 本就是权威存储且支持 TTL / 原子 claim。
 
 export async function getStoredText(env: Env, key: string): Promise<string | null> {
-  const kvValue = await readFromKv(env, key);
-  const durableValue = await readFromDurableObject(env, key);
-
-  if (key === SETTINGS_KEY) {
-    const merged = mergeSettingsTexts(kvValue, durableValue);
-    if (merged && merged !== kvValue) {
-      // Incomplete KV can shadow richer Durable Object state after APP_KV was bound.
-      await writeToKv(env, key, merged).catch(() => undefined);
-      await writeToDurableObject(env, key, merged).catch(() => undefined);
-    }
-    return merged;
-  }
-
-  if (kvValue !== null) {
-    return kvValue;
-  }
-
-  if (durableValue !== null) {
-    await writeToKv(env, key, durableValue).catch(() => undefined);
-    return durableValue;
-  }
-
-  return null;
+  return readFromDurableObject(env, key);
 }
 
 export async function putStoredText(env: Env, key: string, value: string, ttlSeconds?: number): Promise<void> {
-  const kvOk = await writeToKv(env, key, value, ttlSeconds);
-  const doOk = await writeToDurableObject(env, key, value, ttlSeconds);
-
-  if (!kvOk && !doOk && !env.APP_KV && !env.APP_STATE_DO) {
-    return;
-  }
+  await writeToDurableObject(env, key, value, ttlSeconds);
 }
 
 /**
  * Atomically claim a key (put-if-absent). Returns true only for the first claimant.
- * Prefers Durable Object for correctness under concurrent cron ticks.
+ * Uses the Durable Object for correctness under concurrent cron ticks.
  */
 export async function claimStoredText(env: Env, key: string, value: string, ttlSeconds?: number): Promise<boolean> {
   const doClaimed = await claimInDurableObject(env, key, value, ttlSeconds);
   if (doClaimed !== null) {
-    if (doClaimed) {
-      await writeToKv(env, key, value, ttlSeconds).catch(() => undefined);
-    }
     return doClaimed;
   }
-
   // No durable storage available — cannot dedupe safely, so allow the operation.
-  if (!env.APP_KV) {
-    return true;
-  }
-
-  // Best-effort fallback when Durable Object is unavailable.
-  const existing = await readFromKv(env, key);
-  if (existing !== null) {
-    return false;
-  }
-  const written = await writeToKv(env, key, value, ttlSeconds);
-  return written;
+  return true;
 }
 
 export async function deleteStoredText(env: Env, key: string): Promise<void> {
-  await deleteFromKv(env, key);
   await deleteFromDurableObject(env, key);
 }
 
@@ -113,47 +73,6 @@ export async function getStoredJson<T>(env: Env, key: string): Promise<T | undef
 
 export async function putStoredJson(env: Env, key: string, value: unknown, ttlSeconds?: number): Promise<void> {
   await putStoredText(env, key, JSON.stringify(value), ttlSeconds);
-}
-
-async function readFromKv(env: Env, key: string): Promise<string | null> {
-  if (!env.APP_KV) {
-    return null;
-  }
-
-  try {
-    return await env.APP_KV.get(key);
-  } catch (error) {
-    console.warn("KV get failed", { key, error: normalizeError(error) });
-    return null;
-  }
-}
-
-async function writeToKv(env: Env, key: string, value: string, ttlSeconds?: number): Promise<boolean> {
-  if (!env.APP_KV) {
-    return false;
-  }
-
-  try {
-    await env.APP_KV.put(key, value, ttlSeconds ? { expirationTtl: ttlSeconds } : undefined);
-    return true;
-  } catch (error) {
-    console.warn("KV put failed", { key, error: normalizeError(error) });
-    return false;
-  }
-}
-
-async function deleteFromKv(env: Env, key: string): Promise<boolean> {
-  if (!env.APP_KV) {
-    return false;
-  }
-
-  try {
-    await env.APP_KV.delete(key);
-    return true;
-  } catch (error) {
-    console.warn("KV delete failed", { key, error: normalizeError(error) });
-    return false;
-  }
 }
 
 async function readFromDurableObject(env: Env, key: string): Promise<string | null> {
