@@ -52,7 +52,7 @@
     "nanoid": "3.3.18"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261210.1",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.176.0"
