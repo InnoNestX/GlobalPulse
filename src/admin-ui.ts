@@ -684,11 +684,6 @@ const adminHtml = `<!doctype html>
       color: #ef4444;
       border: 1px solid color-mix(in srgb, #ef4444 30%, transparent);
     }
-    .sponsor-tag {
-      background: color-mix(in srgb, #f97316 12%, transparent);
-      color: #f97316;
-      border: 1px solid color-mix(in srgb, #f97316 30%, transparent);
-    }
     .login-brand-stack {
       display: grid;
       justify-items: center;
@@ -1158,8 +1153,6 @@ const adminHtml = `<!doctype html>
           <h3 data-i18n="footerSupport">Support</h3>
           <p class="page-footer-desc" data-i18n="footerSupportDesc">Enjoy the API? Support the project!</p>
           <div class="page-footer-links">
-            <a class="page-footer-link" href="https://github.com/sponsors/InnoNestX" target="_blank" rel="noreferrer" data-i18n="footerSponsor">💖 Sponsor</a>
-            <a class="page-footer-link" href="https://github.com/sponsors/InnoNestX" target="_blank" rel="noreferrer" data-i18n="footerCoffee">☕ Buy Me a Coffee</a>
             <a class="page-footer-link" href="https://github.com/InnoNestX/GlobalPulse/discussions" target="_blank" rel="noreferrer" data-i18n="footerDiscuss">💬 Discussions</a>
           </div>
         </section>
@@ -1317,13 +1310,10 @@ const adminHtml = `<!doctype html>
         starGithub: "⭐ Star on GitHub",
         submitPR: "🔧 Submit PR",
         bugLabel: "Bug",
-        sponsorLabel: "请我喝咖啡",
         contributeTitle: "Contribute",
         reportBug: "Report Bug",
         starRepo: "Star Repo",
         supportTitle: "Support",
-        sponsor: "Sponsor",
-        buyCoffee: "Buy Me a Coffee",
         discussions: "Discussions",
         feat1Title: "多平台推送",
         feat1Desc: "支持飞书、微信公众号、Telegram、WeChat Clawbot 等多种渠道",
@@ -1354,8 +1344,6 @@ const adminHtml = `<!doctype html>
         footerBug: "🐛 Report Bug",
         footerPR: "🔧 Submit PR",
         footerStar: "⭐ Star Repo",
-        footerSponsor: "💖 Sponsor",
-        footerCoffee: "☕ Buy Me a Coffee",
         footerDiscuss: "💬 Discussions",
         footerCopy: "© 2026 InnoNestX",
         moduleNews: "新闻",
@@ -1485,13 +1473,10 @@ const adminHtml = `<!doctype html>
         starGithub: "⭐ Star on GitHub",
         submitPR: "🔧 Submit PR",
         bugLabel: "Bug",
-        sponsorLabel: "Buy me a coffee",
         contributeTitle: "Contribute",
         reportBug: "Report Bug",
         starRepo: "Star Repo",
         supportTitle: "Support",
-        sponsor: "Sponsor",
-        buyCoffee: "Buy Me a Coffee",
         discussions: "Discussions",
         feat1Title: "Multi-Platform Push",
         feat1Desc: "Supports Feishu, WeChat Official Account, Telegram, WeChat Clawbot and more",
@@ -1522,8 +1507,6 @@ const adminHtml = `<!doctype html>
         footerBug: "🐛 Report Bug",
         footerPR: "🔧 Submit PR",
         footerStar: "⭐ Star Repo",
-        footerSponsor: "💖 Sponsor",
-        footerCoffee: "☕ Buy Me a Coffee",
         footerDiscuss: "💬 Discussions",
         footerCopy: "© 2026 InnoNestX",
         moduleNews: "News",
